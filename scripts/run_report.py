@@ -103,6 +103,22 @@ def robustness_breakdown(probs, outcomes, rng, a="sfm", b="base_rate"):
     return "\n".join(lines)
 
 
+def provenance():
+    """Self-documenting footer: seed, held-out definition, and SFM convergence
+    (read from the cached trace if present)."""
+    parts = [f"seed={_SEED}; held-out = 2023/24 + 2024/25 (players seen in training)."]
+    try:
+        import arviz as az
+
+        idata = az.from_netcdf("artifacts/sfm_idata.nc")
+        rhat = float(az.summary(idata)["r_hat"].max())
+        ndiv = int(idata.sample_stats["diverging"].sum())
+        parts.append(f"SFM convergence: max R-hat={rhat:.3f}, divergences={ndiv}.")
+    except Exception as exc:
+        parts.append(f"(SFM convergence unavailable: {exc})")
+    return " ".join(parts)
+
+
 def calibration_figure(probs, outcomes, rng, path):
     """Per-class reliability (top row) + randomized-PIT histogram (bottom) per model."""
     n = len(probs)
@@ -154,6 +170,8 @@ def main():
         "```",
         robustness if robustness else "(headline pair not present)",
         "```",
+        "\n## Provenance\n",
+        provenance(),
         fig_note,
     ]
     os.makedirs(ART, exist_ok=True)

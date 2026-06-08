@@ -48,14 +48,18 @@ def main(model):
         import arviz as az
 
         evaluation, probs, idata = sfm_forecast(df, EVAL_SEASONS, random_seed=SEED)
-        os.makedirs("artifacts", exist_ok=True)
-        idata.to_netcdf("artifacts/sfm_idata.nc")
+        # Diagnostics first (in-memory, no backend needed), then best-effort trace cache.
         try:
             rhat = float(az.summary(idata)["r_hat"].max())
             ndiv = int(idata.sample_stats["diverging"].sum())
             print(f"sfm: max R-hat={rhat:.3f}  divergences={ndiv}")
         except Exception as exc:
             print("sfm diagnostics skipped:", exc)
+        os.makedirs("artifacts", exist_ok=True)
+        try:
+            idata.to_netcdf("artifacts/sfm_idata.nc")
+        except Exception as exc:
+            print("trace cache skipped:", exc)
         name = "sfm"
     else:
         raise SystemExit(f"unknown model: {model!r} (use base_rate | gemma | sfm)")
