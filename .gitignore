@@ -1,0 +1,11 @@
+# uv / Python environment
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# generated heavy artifacts (regenerate via scripts/)
+*.nc
+*.parquet
+artifacts/predictions/
