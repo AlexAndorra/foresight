@@ -81,6 +81,28 @@ def beats_matrix(per_event_ls, rng):
     return mat
 
 
+def robustness_breakdown(probs, outcomes, rng, a="sfm", b="base_rate"):
+    """Honest sensitivity for the headline A-vs-B claim: the per-class log-score edge
+    and how P(A beats B) depends on the rare multi-goal rows."""
+    if a not in probs or b not in probs:
+        return None
+    edge = log_score(probs[a], outcomes) - log_score(probs[b], outcomes)  # per-match A - B
+    lines = [f"Per-class mean log-score edge ({a} - {b}; > 0 means {a} better):"]
+    for k in range(4):
+        m = outcomes == k
+        if m.any():
+            lines.append(f"  class {k}: n={int(m.sum()):4d}  edge={edge[m].mean():+.4f}")
+
+    def p_beats(mask):
+        return float(np.mean(bayesian_bootstrap(edge[mask], 4000, rng) > 0))
+
+    lines.append(
+        f"\nP({a} beats {b}): all rows={p_beats(np.ones(len(outcomes), bool)):.3f}  |  "
+        f"excl. 3+ goals={p_beats(outcomes < 3):.3f}  |  excl. >=2 goals={p_beats(outcomes < 2):.3f}"
+    )
+    return "\n".join(lines)
+
+
 def calibration_figure(probs, outcomes, rng, path):
     """Per-class reliability (top row) + randomized-PIT histogram (bottom) per model."""
     n = len(probs)
@@ -108,6 +130,7 @@ def main():
     probs, outcomes = load_aligned()
     table, per_event_ls = score_table(probs, outcomes, rng)
     beats = beats_matrix(per_event_ls, rng)
+    robustness = robustness_breakdown(probs, outcomes, rng)
 
     fig_note = ""
     try:
@@ -126,6 +149,10 @@ def main():
         "\n## P(row beats column) on log score\n",
         "```",
         beats.to_string(),
+        "```",
+        "\n## Robustness of the headline (rare-event sensitivity)\n",
+        "```",
+        robustness if robustness else "(headline pair not present)",
         "```",
         fig_note,
     ]

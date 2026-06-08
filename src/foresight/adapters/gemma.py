@@ -29,8 +29,8 @@ def build_prompt(row):
         f"Player's cumulative goals in the dataset so far: {row.get('goalsscored_cum_player', 'unknown')}\n"
         f"Team-minus-opponent league points: {row.get('points_diff', 'unknown')}\n\n"
         "Give the probability the player scores exactly 0, 1, 2, or 3+ goals in this match.\n"
-        'Respond with ONLY a JSON object like {"0": 0.7, "1": 0.22, "2": 0.06, "3+": 0.02}.\n'
-        "The four probabilities must sum to 1."
+        'Respond with ONLY a JSON object whose keys are "0", "1", "2", "3+" and whose '
+        "values are probabilities that sum to 1 (no other text, no worked example)."
     )
 
 
@@ -41,17 +41,29 @@ def load_gemma(model_id=DEFAULT_MODEL):
     return load(model_id)
 
 
-def elicit(prompt, model, tokenizer, max_tokens=128):
-    """Run one zero-shot generation through the chat template; return raw text."""
+def elicit(prompt, model, tokenizer, max_tokens=128, temperature=0.5):
+    """Run one generation through the chat template; return raw text.
+
+    Uses small-temperature sampling (not greedy) so the model isn't pinned to a single
+    deterministic continuation. Seed mlx (``mx.random.seed``) upstream for reproducibility.
+    """
     from mlx_lm import generate
+    from mlx_lm.sample_utils import make_sampler
 
     templated = tokenizer.apply_chat_template(
         [{"role": "user", "content": prompt}], add_generation_prompt=True, tokenize=False
     )
-    return generate(model, tokenizer, prompt=templated, max_tokens=max_tokens, verbose=False)
+    return generate(
+        model,
+        tokenizer,
+        prompt=templated,
+        max_tokens=max_tokens,
+        sampler=make_sampler(temp=temperature),
+        verbose=False,
+    )
 
 
-def gemma_forecast(rows, model=None, tokenizer=None, fallback=None, max_tokens=128):
+def gemma_forecast(rows, model=None, tokenizer=None, fallback=None, max_tokens=128, temperature=0.5):
     """Forecast each row with Gemma; returns ``(probs (N,4), parseable_mask (N,))``.
 
     Unparseable responses fall back to ``fallback`` (default uniform) and are flagged
@@ -62,7 +74,7 @@ def gemma_forecast(rows, model=None, tokenizer=None, fallback=None, max_tokens=1
     fallback = _UNIFORM if fallback is None else np.asarray(fallback, dtype=float)
     probs, parseable = [], []
     for row in rows:
-        dist = parse_distribution(elicit(build_prompt(row), model, tokenizer, max_tokens))
+        dist = parse_distribution(elicit(build_prompt(row), model, tokenizer, max_tokens, temperature))
         parseable.append(dist is not None)
         probs.append(fallback if dist is None else dist)
     return np.array(probs), np.array(parseable)

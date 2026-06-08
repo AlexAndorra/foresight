@@ -25,3 +25,4 @@ def test_gemma_prompt_has_context_and_no_outcome_leakage():
     assert "arsenal" in prompt.lower()
     assert "json" in prompt.lower() and "3+" in prompt
     assert "99" not in prompt  # the realized outcome must not leak in
+    assert "0.22" not in prompt  # no priming example numbers for the model to copy
