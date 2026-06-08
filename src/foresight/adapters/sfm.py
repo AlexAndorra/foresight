@@ -178,7 +178,7 @@ def build_sfm_model(train, unique_gamedays, unique_seasons):
     return model, ctx
 
 
-def fit_sfm(model, draws=1000, tune=1000, chains=4, target_accept=0.9, random_seed=None):
+def fit_sfm(model, draws=1000, tune=1000, chains=4, target_accept=0.95, random_seed=None):
     """Fit the SFM via NUTS (numpyro backend). Heavy on the M2 — run it once + cache the trace."""
     import pymc as pm
 
