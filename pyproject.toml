@@ -1,7 +1,7 @@
 [project]
 name = "foresight"
 version = "0.1.0"
-description = "Add your description here"
+description = "Model-agnostic forecast evaluation: proper scoring, calibration, and sharpness for probabilistic forecasters — with a standalone log-score primitive built to double as an RL reward."
 readme = "README.md"
 authors = [
     { name = "AlexAndorra", email = "andorra.alexandre@gmail.com" }

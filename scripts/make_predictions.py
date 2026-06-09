@@ -19,7 +19,9 @@ from foresight.adapters.sfm import add_features, eval_on_known_players, sfm_fore
 from foresight.data import base_rates
 from foresight.interface import ID_COLS, PredictionSet
 
-DATA = "/Users/alex_andorra/tptm_alex/portfolio/football-modeling/01_SFM/10_data/101_SFM/SFM_data_byPlayer.csv"
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Vendored dataset (data/), overridable via $FORESIGHT_DATA so the repo clones-and-runs.
+DATA = os.environ.get("FORESIGHT_DATA", os.path.join(_ROOT, "data", "SFM_data_byPlayer.csv"))
 EVAL_SEASONS = ["2023/24", "2024/25"]
 SEED = sum(map(ord, "foresight"))
 OUT = "artifacts/predictions"
