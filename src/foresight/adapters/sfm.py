@@ -19,10 +19,14 @@ from foresight.data import to_outcome
 # Factor order matters — it must match the PyMC "factor" coord in the model.
 FACTORS = ["share_center", "home_pitch", "points_diff"]
 
-# Exact pz.maxent(InverseGamma, lo, hi) lengthscale priors, recovered from an
-# isolated preliz env (preliz can't resolve into the pymc-6 stack). Reproduce with:
-#   uv run --isolated --with "preliz<0.16" --with "arviz<0.18" --with "numpy<2" \
-#     python -c "import preliz as pz; d,_=pz.maxent(pz.InverseGamma(),2,5,plot=False); print(d.alpha,d.beta)"
+# Lengthscale priors: the maximum-entropy InverseGamma placing 94% of its mass in each
+# plausible-lengthscale window, pz.maxent(InverseGamma, lo, hi, mass=0.94). Frozen here as the
+# exact values behind the published result. preliz 0.26 now resolves into the numpy-2 / pymc-6
+# stack and reproduces the short/long scales to <1e-4; its solver lands ~8% off on the flat
+# medium ridge, so we keep the published originals rather than silently shift the fitted model.
+# Reproduce:
+#   uv run --with "preliz==0.26.0" --with "arviz-base" \
+#     python -c "import preliz as pz; print(pz.maxent(pz.InverseGamma(), 2, 5, mass=0.94, plot=False))"
 _LS_PRIORS = {
     "short": (18.120722, 58.500243),  # within-season, 2-5 days
     "medium": (33.378283, 738.230091),  # within-season, 15-30 days
@@ -98,15 +102,23 @@ def build_sfm_model(train, unique_gamedays, unique_seasons):
     season_idx = train["season_nbr"].to_numpy()
 
     m_within, c_within = pm.gp.hsgp_approx.approx_hsgp_hyperparams(
-        x_range=[0.0, float(unique_gamedays.max())], lengthscale_range=[5.0, 25.0], cov_func="matern52"
+        x_range=[0.0, float(unique_gamedays.max())],
+        lengthscale_range=[5.0, 25.0],
+        cov_func="matern52",
     )
     m_long, c_long = pm.gp.hsgp_approx.approx_hsgp_hyperparams(
-        x_range=[0.0, float(unique_seasons.max())], lengthscale_range=[2.0, 6.0], cov_func="matern52"
+        x_range=[0.0, float(unique_seasons.max())],
+        lengthscale_range=[2.0, 6.0],
+        cov_func="matern52",
     )
 
     emp = train["goals_cats"].value_counts(normalize=True).sort_index().to_numpy()
     delta_prior = np.diff(norm.ppf(emp.cumsum()[:-1]))  # latent-scale cutpoint gaps
-    (a_s, b_s), (a_m, b_m), (a_l, b_l) = _LS_PRIORS["short"], _LS_PRIORS["medium"], _LS_PRIORS["long"]
+    (a_s, b_s), (a_m, b_m), (a_l, b_l) = (
+        _LS_PRIORS["short"],
+        _LS_PRIORS["medium"],
+        _LS_PRIORS["long"],
+    )
 
     coords = {
         "factor": FACTORS,
@@ -117,7 +129,9 @@ def build_sfm_model(train, unique_gamedays, unique_seasons):
         "obs_id": np.arange(len(train)),
     }
     with pm.Model(coords=coords) as model:
-        factor_data = pm.Data("factor_data", _factor_matrix(train, pd_mean, pd_std), dims=("obs_id", "factor"))
+        factor_data = pm.Data(
+            "factor_data", _factor_matrix(train, pd_mean, pd_std), dims=("obs_id", "factor")
+        )
         gameday_id = pm.Data("gameday_id", gameday_idx, dims="obs_id")
         player_id = pm.Data("player_id", player_idx, dims="obs_id")
         season_id = pm.Data("season_id", season_idx, dims="obs_id")
@@ -127,7 +141,9 @@ def build_sfm_model(train, unique_gamedays, unique_seasons):
         sd = pm.Exponential("player_effect_diversity", 1.0)
         baseline = pt.sqrt(5.0**2 + sd**2 / len(players)) * pm.Normal("baseline")
         player_effect = pm.Deterministic(
-            "player_effect", baseline + pm.ZeroSumNormal("player_effect_raw", sigma=sd, dims="player"), dims="player"
+            "player_effect",
+            baseline + pm.ZeroSumNormal("player_effect_raw", sigma=sd, dims="player"),
+            dims="player",
         )
 
         # Two HSGPs: within-season (short+medium) over gameday, long-run aging over season
@@ -135,7 +151,9 @@ def build_sfm_model(train, unique_gamedays, unique_seasons):
         x_seasons = pm.Data("X_seasons", unique_seasons.astype(float), dims="season")[:, None]
         amplitude = pm.Exponential("amplitude", lam=-np.log(0.01) / 2.0, dims="timescale")
         ls = pm.InverseGamma("ls", alpha=[a_s, a_m, a_l], beta=[b_s, b_m, b_l], dims="timescale")
-        cov_within = amplitude[0] ** 2 * pm.gp.cov.Matern52(1, ls=ls[0]) + amplitude[1] ** 2 * pm.gp.cov.Matern52(1, ls=ls[1])
+        cov_short = amplitude[0] ** 2 * pm.gp.cov.Matern52(1, ls=ls[0])
+        cov_medium = amplitude[1] ** 2 * pm.gp.cov.Matern52(1, ls=ls[1])
+        cov_within = cov_short + cov_medium
         cov_long = amplitude[2] ** 2 * pm.gp.cov.Matern52(1, ls=ls[2])
 
         gp_within = pm.gp.HSGP(m=[m_within], c=c_within, cov_func=cov_within)
@@ -149,7 +167,9 @@ def build_sfm_model(train, unique_gamedays, unique_seasons):
         f_long = pm.Deterministic("f_long", phi_l @ (coeffs_l * sqrt_psd_l), dims="season")
 
         alpha = pm.Deterministic(
-            "alpha", player_effect[player_id] + f_within[gameday_id] + f_long[season_id], dims="obs_id"
+            "alpha",
+            player_effect[player_id] + f_within[gameday_id] + f_long[season_id],
+            dims="obs_id",
         )
         slope = pm.Normal("slope", sigma=2.5, dims="factor")
         eta = pm.Deterministic("eta", alpha + pm.math.dot(factor_data, slope), dims="obs_id")
@@ -162,11 +182,20 @@ def build_sfm_model(train, unique_gamedays, unique_seasons):
         cutpoints = pm.Deterministic(
             "cutpoints",
             pt.concatenate(
-                [pt.full((len(players), 1), offset), pt.cumsum(pt.softplus(delta_player), axis=-1) + offset],
+                [
+                    pt.full((len(players), 1), offset),
+                    pt.cumsum(pt.softplus(delta_player), axis=-1) + offset,
+                ],
                 axis=-1,
             ),
         )
-        pm.OrderedLogistic("goals_scored", cutpoints=cutpoints[player_id], eta=eta, observed=goals_obs, dims="obs_id")
+        pm.OrderedLogistic(
+            "goals_scored",
+            cutpoints=cutpoints[player_id],
+            eta=eta,
+            observed=goals_obs,
+            dims="obs_id",
+        )
 
     ctx = {
         "players": players,
@@ -203,8 +232,12 @@ def predict_sfm(model, idata, evaluation, ctx):
         pm.set_data(
             {
                 "factor_data": _factor_matrix(evaluation, ctx["pd_mean"], ctx["pd_std"]),
-                "gameday_id": pd.Categorical(evaluation["gameday"], categories=ctx["unique_gamedays"]).codes,
-                "player_id": pd.Categorical(evaluation["name_player"], categories=ctx["players"]).codes,
+                "gameday_id": pd.Categorical(
+                    evaluation["gameday"], categories=ctx["unique_gamedays"]
+                ).codes,
+                "player_id": pd.Categorical(
+                    evaluation["name_player"], categories=ctx["players"]
+                ).codes,
                 "season_id": evaluation["season_nbr"].to_numpy(),
                 "goals_obs": np.zeros(len(evaluation), dtype=int),  # placeholder for shape
             },

@@ -1,7 +1,7 @@
 [project]
 name = "foresight"
 version = "0.1.0"
-description = "Model-agnostic forecast evaluation: proper scoring, calibration, and sharpness for probabilistic forecasters — with a standalone log-score primitive built to double as an RL reward."
+description = "Model-agnostic forecast evaluation: proper scoring, calibration, and sharpness for probabilistic forecasters."
 readme = "README.md"
 authors = [
     { name = "AlexAndorra", email = "andorra.alexandre@gmail.com" }
@@ -11,7 +11,6 @@ dependencies = [
     "h5netcdf>=1.8.1",
     "h5py>=3.16.0",
     "matplotlib>=3.10.9",
-    "mlx-lm>=0.31.3",
     "numpy>=2.4.6",
     "numpyro>=0.21.0",
     "pandas>=3.0.3",
@@ -19,6 +18,11 @@ dependencies = [
     "pymc>=6.0.1",
     "scipy>=1.17.1",
 ]
+
+[project.optional-dependencies]
+# The local Gemma forecaster runs on MLX, which is Apple-Silicon-only. Keeping it an
+# extra means the scoring / calibration / SFM core installs anywhere (Linux, CI).
+local-llm = ["mlx-lm>=0.31.3"]
 
 [build-system]
 requires = ["uv_build>=0.9.18,<0.10.0"]

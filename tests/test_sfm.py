@@ -8,9 +8,7 @@ from foresight.adapters.sfm import add_features, eval_on_known_players, season_n
 
 
 def test_season_number_is_per_player_chronological_index():
-    df = pd.DataFrame(
-        {"name_player": ["a", "a", "b"], "season": ["2021/22", "2022/23", "2022/23"]}
-    )
+    df = pd.DataFrame({"name_player": ["a", "a", "b"], "season": ["2021/22", "2022/23", "2022/23"]})
     # player a: 2021/22 -> 0, 2022/23 -> 1 ; player b: 2022/23 -> 0 (maturity index)
     assert season_number(df).tolist() == [0, 1, 0]
 
@@ -50,7 +48,10 @@ def test_eval_on_known_players_supports_multiple_held_out_seasons():
         {
             "name_player": ["a", "a", "a", "a", "b", "c"],
             "season": [
-                "2021/22", "2022/23", "2023/24", "2024/25",  # player a spans all
+                "2021/22",
+                "2022/23",
+                "2023/24",
+                "2024/25",  # player a spans all
                 "2024/25",  # b: new in the held-out window -> dropped
                 "2023/24",  # c: new in the held-out window -> dropped
             ],

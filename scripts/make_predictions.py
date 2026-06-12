@@ -41,10 +41,16 @@ def main(model):
         m, tok = load_gemma()
         fallback = base_rates(train["goals_cats"].to_numpy())
         probs, parseable = gemma_forecast(
-            evaluation.to_dict("records"), model=m, tokenizer=tok, fallback=fallback, temperature=0.5
+            evaluation.to_dict("records"),
+            model=m,
+            tokenizer=tok,
+            fallback=fallback,
+            temperature=0.5,
         )
         distinct = len(np.unique(np.round(probs[parseable], 2), axis=0))
-        print(f"gemma: parseable={parseable.mean():.3f}  distinct={distinct}/{int(parseable.sum())}")
+        print(
+            f"gemma: parseable={parseable.mean():.3f}  distinct={distinct}/{int(parseable.sum())}"
+        )
         name = "gemma_3_4b"
     elif model == "sfm":
         import arviz as az
@@ -67,7 +73,9 @@ def main(model):
         raise SystemExit(f"unknown model: {model!r} (use base_rate | gemma | sfm)")
 
     os.makedirs(OUT, exist_ok=True)
-    ps = PredictionSet.from_arrays(probs, evaluation["goals_cats"].to_numpy(), evaluation[ID_COLS], name)
+    ps = PredictionSet.from_arrays(
+        probs, evaluation["goals_cats"].to_numpy(), evaluation[ID_COLS], name
+    )
     out = os.path.join(OUT, f"{name}_2324_2425.parquet")
     ps.to_parquet(out)
     print(f"wrote {out} (n={len(evaluation)}, seed={SEED})")

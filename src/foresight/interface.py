@@ -25,7 +25,7 @@ class Forecaster(Protocol):
     """Maps a match context to a length-4 simplex over {0, 1, 2, 3+}.
 
     Structural: SFM, base-rate, a local open LLM, or an API model all satisfy it
-    just by having ``predict``. The Act-2 RL policy will satisfy it too.
+    just by having ``predict`` — and so will any forecaster added later.
     """
 
     def predict(self, ctx) -> np.ndarray: ...

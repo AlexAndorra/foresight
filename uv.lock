@@ -303,13 +303,17 @@ dependencies = [
     { name = "h5netcdf" },
     { name = "h5py" },
     { name = "matplotlib" },
-    { name = "mlx-lm" },
     { name = "numpy" },
     { name = "numpyro" },
     { name = "pandas" },
     { name = "pyarrow" },
     { name = "pymc" },
     { name = "scipy" },
+]
+
+[package.optional-dependencies]
+local-llm = [
+    { name = "mlx-lm" },
 ]
 
 [package.dev-dependencies]
@@ -323,7 +327,7 @@ requires-dist = [
     { name = "h5netcdf", specifier = ">=1.8.1" },
     { name = "h5py", specifier = ">=3.16.0" },
     { name = "matplotlib", specifier = ">=3.10.9" },
-    { name = "mlx-lm", specifier = ">=0.31.3" },
+    { name = "mlx-lm", marker = "extra == 'local-llm'", specifier = ">=0.31.3" },
     { name = "numpy", specifier = ">=2.4.6" },
     { name = "numpyro", specifier = ">=0.21.0" },
     { name = "pandas", specifier = ">=3.0.3" },
@@ -331,6 +335,7 @@ requires-dist = [
     { name = "pymc", specifier = ">=6.0.1" },
     { name = "scipy", specifier = ">=1.17.1" },
 ]
+provides-extras = ["local-llm"]
 
 [package.metadata.requires-dev]
 dev = [

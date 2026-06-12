@@ -5,6 +5,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
+# Claude Code (local settings + worktrees) — never tracked
+.claude/
+
 # generated heavy artifacts (regenerate via scripts/)
 *.nc
 *.parquet

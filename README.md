@@ -1,150 +1,99 @@
 # foresight
 
-**Model-agnostic forecast evaluation — proper scoring, calibration, and sharpness for probabilistic forecasters.**
+**Grade any probabilistic forecaster — a Bayesian model, a base rate, or an LLM — on the same honest footing.**
 
 ![CI](https://github.com/AlexAndorra/foresight/actions/workflows/ci.yml/badge.svg)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-A small, tested package that grades *any* forecaster which emits a probability
-distribution over outcomes — a Bayesian model, a base-rate, or a large language
-model — on the same footing. The evaluator never knows which model produced the
-predictions; it only sees `(predicted_distributions, realized_outcomes)`.
+`foresight` is a small, tested Python package that scores *any* forecaster which emits a probability distribution over outcomes. It asks the question most leaderboards skip — not just "was it right?" but "were its probabilities *honest*?" 
 
-The driving question for the first study:
+It runs like a blind audition: the judge hears only the forecast and what actually happened, never who's playing — so a four-billion-parameter language model and a peer-reviewed Bayesian model are graded by the very same ruler, a `(predicted_distribution, realized_outcome)` pair and nothing else.
 
-> **Can an open, zero-shot LLM forecast football goalscorers as well as a peer-reviewed Bayesian model?**
+## Why it exists
 
-The `log_score` is built as a standalone, numpy-only primitive on purpose: in the
-next phase it becomes the **reward for RL fine-tuning** — same function, no rewrite.
+Plenty of tools tell you a model's accuracy. Far fewer tell you whether you can trust its *confidence* — whether the things it calls "70% likely" actually happen about 70% of the time. That gap is the difference between a number that looks good... and a number you'd bet on — and in probabilistic forecasting, it's the whole game.
 
----
+So I built the small, reusable layer that measures it properly — proper scoring, calibration, and sharpness — and then pointed it at a question I genuinely didn't know the answer to:
 
-## Headline result
+> **Can an open, zero-shot LLM running on a laptop forecast football goalscorers as well as a peer-reviewed Bayesian model?**
 
-Forecasting per-player goal counts as an ordered category `{0, 1, 2, 3+}` on
-**787 held-out player-matches** (seasons 2023/24 + 2024/25; train ≤ 2022/23;
-players seen in training). Higher log score is better.
+**This is an open-garage project**, not meant to be production-grade (at least for now); that means built in the open and motivated by my own learning and curiosity while building [football models](https://www.soccerfactormodel.com/).
 
-| forecaster            | log score | 95% CrI            |  RPS   | Brier  | entropy |
-| --------------------- | --------: | :----------------- | :----: | :----: | :-----: |
-| **SFM** (Bayesian)    | **−0.825**| [−0.884, −0.773]   | 0.098  | 0.471  |  0.807  |
-| base-rate             |   −0.847  | [−0.906, −0.789]   | 0.101  | 0.484  |  0.800  |
-| Gemma-3-4B (zero-shot)|   −1.613  | [−1.662, −1.567]   | 0.255  | 0.818  |  1.270  |
+The short answer to my motivating question actually surprised me: a zero-shot 4-billion-parameter LLM forecasts goal classes about *twice as poorly* as simply quoting last season's frequencies, while the peer-reviewed Bayesian model slips only narrowly past that same humble baseline.
 
-A peer-reviewed Bayesian model (SFM) edges out the base rate and **decisively**
-beats a zero-shot 4B LLM, which forecasts goal classes about twice as poorly as
-simply quoting the historical frequencies.
+## How it works
 
-**The honest caveat** (reported, not buried): the SFM beats the base rate with
-posterior probability ≈ 0.99 — but that edge is **concentrated in the rare
-multi-goal matches**. Exclude games of ≥ 2 goals and the probability the SFM is
-better drops to **0.62**. Its real value is calling the multi-goal games, not the
-median 0/1-goal ones.
+Three ideas do the heavy lifting.
 
-```
-Per-class mean log-score edge (SFM − base-rate; > 0 means SFM better):
-  class 0: n=525  edge=-0.0266
-  class 1: n=208  edge=+0.0749
-  class 2: n= 41  edge=+0.2329
-  class 3: n= 13  edge=+0.4952
+**Proper scoring rewards honesty, not bravado.** The headline metric, `log_score`, is simply the log-probability the forecaster placed on what actually happened. Put all of your confidence on the outcome that occurs and you earn the best score there is, `0`; spread it evenly across the four goal classes — an honest shrug — and you earn `log(1/4) ≈ −1.39`; pour confidence onto the *wrong* class and you are punished sharply. The reason this is the metric is that it is *proper*: the only way to maximize your expected score is to report what you truly believe. Bluffing is, mathematically, a losing strategy. (`foresight` also ships ordered RPS, multiclass Brier, and predictive entropy.)
 
-P(SFM beats base-rate): all rows=0.989 | excl. 3+ goals=0.935 | excl. ≥2 goals=0.622
-```
+**Calibration is measured on a discrete target, honestly.** A naive probability-integral-transform check piles probability mass at the category boundaries and cries "miscalibrated!" even for a flawless model. `foresight` uses the **randomized PIT**, `F(y−1) + U·p(y)`, which is genuinely Uniform(0, 1) exactly when the forecaster is calibrated — so on count data the diagnostic tells the truth instead of an artifact.
 
-Per-class reliability (calibration) and randomized-PIT histograms for all three
-forecasters:
+**The error bars let you actually compare.** Is a log score of −0.825 *really* better than −0.847, or just luckier on this particular held-out set? A bare gap can't say. So rather than quote the gap, `foresight` resamples the evaluation set with a Bayesian bootstrap and reports **P(A beats B)** — the probability that one forecaster out-scores another. It is model-agnostic by design: an LLM has no posterior of its own to quote, so the only way to put it and a Bayesian model on equal footing is to bootstrap the data they are both judged on.
+
+Here are all three forecasters put through exactly that — per-class reliability and randomized-PIT calibration:
 
 ![calibration](artifacts/calibration.webp)
 
-Every number above regenerates from version control with a fixed seed; the SFM
-trace converged at max R-hat = 1.010 (12 divergences). See
-[`artifacts/report.md`](artifacts/report.md).
+## Use it on your own forecaster
 
----
+Any model that emits a simplex over the outcome classes plugs straight in — `foresight` never needs to know what produced the numbers:
+
+```python
+from foresight.scoring import log_score
+from foresight.uncertainty import score_difference_posterior
+
+# probs: (N, K) — one probability simplex per match; outcomes: (N,) — the realized class
+mine     = log_score(my_probs, outcomes)     # per-match; higher is better, 0 is a perfect call
+baseline = log_score(base_probs, outcomes)
+
+# P(your forecaster beats the baseline) — model-agnostic, so it works even for an LLM with no posterior
+p_better = (score_difference_posterior(mine, baseline) > 0).mean()
+```
+
+`calibration.reliability_table` and `calibration.randomized_pit` then tell you whether those probabilities are *honest*, not merely sharp.
 
 ## What's inside
 
 ```
 src/foresight/
-├── scoring.py        # log_score (the future RL reward), RPS, Brier, predictive entropy
-├── calibration.py    # per-class reliability tables + randomized PIT (discrete target)
+├── scoring.py        # log_score, ordered RPS, Brier, predictive entropy
+├── calibration.py    # per-class reliability tables + randomized PIT
 ├── uncertainty.py    # Bayesian bootstrap + P(A beats B) — model-agnostic error bars
-├── interface.py      # Forecaster protocol + validated PredictionSet + canonical parquet I/O
+├── interface.py      # Forecaster protocol + validated PredictionSet + parquet I/O
 ├── data.py           # outcome binning, base rates, time splits
 └── adapters/
-    ├── sfm.py        # the flagship hierarchical ordered-logistic model (PyMC 6 / NumPyro)
+    ├── sfm.py        # the hierarchical ordered-logistic Soccer Factor Model (PyMC / NumPyro)
     ├── base_rate.py  # empirical train-split frequencies
     ├── gemma.py      # local Gemma-3-4B via MLX (Apple Silicon)
     └── llm.py        # shared, defensive JSON → simplex elicitation parser
 ```
 
-Design principles:
-
-- **Proper scoring rules** — `log_score` (the reward), the ordered, normalized
-  `ranked_probability_score`, and multiclass `brier_score`. A confident-correct
-  prediction scores 0; a uniform one scores `log(1/4)`.
-- **Calibration on a discrete target** — a plain PIT piles mass at the category
-  jumps and looks miscalibrated even when the model is perfect, so we use the
-  **randomized PIT** `F(y−1) + U·p(y)`, which is Uniform(0,1) iff calibrated.
-- **Two orthogonal kinds of uncertainty** — a Bayesian model's own posterior over
-  its score, *and* a model-agnostic **Bayesian bootstrap** over the held-out set
-  (the only option for an LLM, which has no posterior). Reported as **P(A beats B)**,
-  not a bare gap.
-- **Time-split only** — train on the past, evaluate on held-out future seasons.
-
-The package is built test-first (TDD); the commit history is the RED→GREEN→REFACTOR
-trail. The sanity tests assert the spec's invariants directly (confident-correct →
-log score 0, uniform → max entropy `log 4`, perfectly-calibrated synthetic → flat PIT).
-
----
-
 ## Quickstart
 
-Requires [uv](https://docs.astral.sh/uv/). The scoring, calibration, uncertainty,
-and SFM code is pure-Python and cross-platform; the Gemma adapter uses
-[MLX](https://github.com/ml-explore/mlx), which is **Apple-Silicon-only**. MLX is
-currently a hard dependency, so a full `uv sync` needs Apple Silicon today — making
-it an optional extra (so the core installs on Linux/CI) is a small planned follow-up.
+Requires [uv](https://docs.astral.sh/uv/). The scoring, calibration, uncertainty, and SFM code is pure-Python and runs anywhere; the local Gemma forecaster is an optional extra, because it runs on [MLX](https://github.com/ml-explore/mlx) (Apple Silicon only).
 
 ```bash
-uv sync                                   # create the environment
-uv run pytest -q                          # 40 tests
+uv sync                      # the cross-platform core
+uv run pytest -q             # the test suite
 
-# regenerate each forecaster's canonical predictions (seeded, reproducible)
-uv run python scripts/make_predictions.py base_rate
-uv run python scripts/make_predictions.py sfm        # fits the Bayesian model
-uv run python scripts/make_predictions.py gemma      # local LLM, Apple Silicon
-
-# assemble the comparison report + calibration figure
-uv run python scripts/run_report.py
+uv sync --extra local-llm    # adds the local Gemma forecaster (Apple Silicon)
 ```
 
-The dataset is vendored at `data/SFM_data_byPlayer.csv`; point the scripts at your
-own copy with `FORESIGHT_DATA=/path/to/data.csv`.
+Regenerate any forecaster's predictions and reassemble the report — all seeded, all reproducible:
 
----
+```bash
+uv run python scripts/make_predictions.py base_rate
+uv run python scripts/make_predictions.py sfm        # fits the Bayesian model
+uv run python scripts/make_predictions.py gemma      # first run: uv sync --extra local-llm
+uv run python scripts/run_report.py                  # comparison table + calibration figure
+```
 
-## Roadmap
+The dataset is vendored at `data/SFM_data_byPlayer.csv`; point the scripts at your own copy with `FORESIGHT_DATA=/path/to/data.csv`.
 
-1. **Evaluation harness + goalscorer showdown — done** (this repo).
-2. **RL reward design — next.** The `log_score` becomes the per-sample reward in a
-   GRPO loop (TRL on Hugging Face Jobs) that fine-tunes the open 4B model to maximize
-   expected log score → a calibrated forecaster, with a before/after calibration plot.
-   Only open weights are tunable, which is exactly why the open LLM is the protagonist.
-3. **vs. the bookmakers — later.** Match-level aggregation against free closing odds.
+## Credit
 
----
-
-## Provenance & credit
-
-The Bayesian forecaster is the **Skellam Field Model (SFM)**, a published
-hierarchical ordered-logistic model of player goalscoring — Andorra & Göbel,
-[arXiv:2412.05911](https://arxiv.org/abs/2412.05911) — here ported from notebook to
-a packaged PyMC 6 / NumPyro workflow. The published paper used ranking metrics only;
-proper scoring, calibration, PIT, and the LLM comparison in this repo are new.
-
-The dataset (player-match goal records, top-5 European leagues) is vendored from the
-SFM project: [AlexAndorra/football-modeling](https://github.com/AlexAndorra/football-modeling).
+The Bayesian forecaster is the **Soccer Factor Model (SFM)** — a published hierarchical ordered-logistic model of player goalscoring by Maximilian Göbel and myself ([arXiv:2412.05911](https://arxiv.org/abs/2412.05911)). The paper reported ranking metrics only; the proper scoring, calibration, PIT, and LLM comparison here are new. The dataset — player-match goal records from the top-five European leagues — is vendored from our [football-modeling](https://github.com/AlexAndorra/football-modeling) project.
 
 MIT licensed — see [LICENSE](LICENSE).

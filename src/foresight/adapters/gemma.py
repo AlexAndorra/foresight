@@ -1,9 +1,9 @@
 """Local open-LLM forecaster: Gemma 3 4B via MLX, zero-shot.
 
 Builds a no-leakage match prompt, asks for a JSON distribution over {0, 1, 2, 3+}
-goals, and parses it with the shared defensive parser. This is the open model that
-becomes the Act-2 RL fine-tuning target. mlx_lm is lazy-imported so the package
-core stays importable without it.
+goals, and parses it with the shared defensive parser. This is the local
+open-weights forecaster; mlx_lm is lazy-imported so the package core stays
+importable without it.
 """
 
 import numpy as np
@@ -63,7 +63,9 @@ def elicit(prompt, model, tokenizer, max_tokens=128, temperature=0.5):
     )
 
 
-def gemma_forecast(rows, model=None, tokenizer=None, fallback=None, max_tokens=128, temperature=0.5):
+def gemma_forecast(
+    rows, model=None, tokenizer=None, fallback=None, max_tokens=128, temperature=0.5
+):
     """Forecast each row with Gemma; returns ``(probs (N,4), parseable_mask (N,))``.
 
     Unparseable responses fall back to ``fallback`` (default uniform) and are flagged
@@ -74,7 +76,9 @@ def gemma_forecast(rows, model=None, tokenizer=None, fallback=None, max_tokens=1
     fallback = _UNIFORM if fallback is None else np.asarray(fallback, dtype=float)
     probs, parseable = [], []
     for row in rows:
-        dist = parse_distribution(elicit(build_prompt(row), model, tokenizer, max_tokens, temperature))
+        dist = parse_distribution(
+            elicit(build_prompt(row), model, tokenizer, max_tokens, temperature)
+        )
         parseable.append(dist is not None)
         probs.append(fallback if dist is None else dist)
     return np.array(probs), np.array(parseable)

@@ -130,7 +130,13 @@ def calibration_figure(probs, outcomes, rng, path):
             mask = ct > 0
             ax.plot(mp[mask], of[mask], marker="o", lw=1, label=f"{k}")
         ax.plot([0, 1], [0, 1], "k--", lw=1)
-        ax.set(title=f"{name}\nreliability", xlabel="predicted", ylabel="observed", xlim=(0, 1), ylim=(0, 1))
+        ax.set(
+            title=f"{name}\nreliability",
+            xlabel="predicted",
+            ylabel="observed",
+            xlim=(0, 1),
+            ylim=(0, 1),
+        )
         if j == 0:
             ax.legend(fontsize=7, title="class")
         ax2 = axes[1, j]
