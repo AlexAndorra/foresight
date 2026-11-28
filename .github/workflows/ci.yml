@@ -7,9 +7,6 @@ on:
 
 jobs:
   test:
-    # Core (scoring / calibration / SFM) is pure-Python and cross-platform. The local
-    # Gemma forecaster needs the Apple-Silicon-only `local-llm` extra, which the test
-    # suite does not require — so CI runs on Linux.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

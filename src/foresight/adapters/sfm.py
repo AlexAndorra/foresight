@@ -1,14 +1,13 @@
-"""SFM adapter — port of the flagship ordered-categorical Soccer Factor Model.
+"""SFM adapter: a port of the ordered-categorical Soccer Factor Model.
 
-Source: ``01_SFM/00_code/001_SFM/SFM-PAR-OOS.ipynb`` (Andorra & Goebel 2024,
-arXiv:2412.05911). The model is a hierarchical ordered-logistic on the player
+Andorra & Goebel 2024, arXiv:2412.05911. The model is a hierarchical ordered-logistic on the player
 goal class {0, 1, 2, 3+}: a per-player effect (baseline + ZeroSumNormal), two
 HSGPs (within-season over gameday + a long-run aging curve over per-player season
 index), standardized factors [share_center, home_pitch, points_diff], and
 player-specific cutpoints.
 
-The data-prep here is pure pandas/numpy. The model build/fit/predict (added
-alongside) lazy-import PyMC so the package core stays free of heavy deps.
+The data-prep here is pure pandas/numpy. The model build/fit/predict functions
+lazy-import PyMC so importing the package stays fast.
 """
 
 import numpy as np
@@ -16,17 +15,11 @@ import pandas as pd
 
 from foresight.data import to_outcome
 
-# Factor order matters — it must match the PyMC "factor" coord in the model.
+# Order matters: it must match the PyMC "factor" coord in the model.
 FACTORS = ["share_center", "home_pitch", "points_diff"]
 
-# Lengthscale priors: the maximum-entropy InverseGamma placing 94% of its mass in each
-# plausible-lengthscale window, pz.maxent(InverseGamma, lo, hi, mass=0.94). Frozen here as the
-# exact values behind the published result. preliz 0.26 now resolves into the numpy-2 / pymc-6
-# stack and reproduces the short/long scales to <1e-4; its solver lands ~8% off on the flat
-# medium ridge, so we keep the published originals rather than silently shift the fitted model.
-# Reproduce:
-#   uv run --with "preliz==0.26.0" --with "arviz-base" \
-#     python -c "import preliz as pz; print(pz.maxent(pz.InverseGamma(), 2, 5, mass=0.94, plot=False))"
+# Lengthscale priors: InverseGamma(alpha, beta), each putting 94% of its mass inside the window
+# in its comment (found with preliz's ``maxent``).
 _LS_PRIORS = {
     "short": (18.120722, 58.500243),  # within-season, 2-5 days
     "medium": (33.378283, 738.230091),  # within-season, 15-30 days
@@ -35,7 +28,7 @@ _LS_PRIORS = {
 
 
 def season_number(df, player_col="name_player", season_col="season"):
-    """Per-player chronological season index (0, 1, 2, ...) — the maturity coordinate."""
+    """Per-player chronological season index (0, 1, 2, ...), the maturity coordinate."""
     return df.groupby(player_col)[season_col].transform(lambda s: s.factorize(sort=True)[0])
 
 
@@ -43,7 +36,7 @@ def add_features(df):
     """Add the model's derived columns: ``season_nbr``, ``share_center``, ``goals_cats``.
 
     Drops rows with undefined ``share_center`` (no recorded positional games),
-    matching the source notebook.
+    as in the original SFM code.
     """
     df = df.copy()
     df["season_nbr"] = season_number(df)
@@ -207,8 +200,9 @@ def build_sfm_model(train, unique_gamedays, unique_seasons):
     return model, ctx
 
 
-def fit_sfm(model, draws=1000, tune=1000, chains=4, target_accept=0.95, random_seed=None):
-    """Fit the SFM via NUTS (numpyro backend). Heavy on the M2 — run it once + cache the trace."""
+def fit_sfm(model, draws=2500, tune=3000, chains=4, target_accept=0.99, random_seed=None):
+    """Fit the SFM with nutpie's NUTS. The defaults are the published fit's settings (zero
+    divergences; 25 minutes or more on a laptop, and ~9 GB of memory for the trace)."""
     import pymc as pm
 
     with model:
@@ -217,7 +211,7 @@ def fit_sfm(model, draws=1000, tune=1000, chains=4, target_accept=0.95, random_s
             tune=tune,
             chains=chains,
             target_accept=target_accept,
-            nuts_sampler="numpyro",
+            nuts_sampler="nutpie",
             random_seed=random_seed,
             progressbar=False,
         )
@@ -263,3 +257,19 @@ def sfm_forecast(df_features, eval_seasons, **fit_kwargs):
     idata = fit_sfm(model, **fit_kwargs)
     probs = predict_sfm(model, idata, evaluation, ctx)
     return evaluation, probs, idata
+
+
+def sfm_train_teacher(df_features, eval_seasons, idata=None, **fit_kwargs):
+    """SFT teacher: the SFM's in-sample posterior-predictive class probabilities on
+    its own training rows (eval seasons never touched). Reuses the exact split/build/predict
+    machinery of :func:`sfm_forecast`; pass a cached ``idata`` to skip refitting.
+    Returns ``(train_df, probs (N, 4), idata)``.
+    """
+    train, _ = eval_on_known_players(df_features, eval_seasons)
+    unique_gamedays = np.sort(df_features["gameday"].unique())
+    unique_seasons = np.sort(df_features["season_nbr"].unique())
+    model, ctx = build_sfm_model(train, unique_gamedays, unique_seasons)
+    if idata is None:
+        idata = fit_sfm(model, **fit_kwargs)
+    probs = predict_sfm(model, idata, train, ctx)
+    return train, probs, idata

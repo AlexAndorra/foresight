@@ -1,7 +1,4 @@
-"""Tests for the Gemma adapter's prompt builder — the no-leakage contract.
-
-The real MLX elicitation is exercised by a smoke run, not a unit test.
-"""
+"""Tests for the Gemma prompt builder and its no-leakage contract."""
 
 from foresight.adapters.gemma import build_prompt
 
@@ -15,7 +12,7 @@ def test_gemma_prompt_has_context_and_no_outcome_leakage():
         "season": "2024/25",
         "goalsscored_cum_player": 120,
         "points_diff": 5.0,
-        # outcome fields the prompt must NEVER read (sentinel 99):
+        # outcome fields the prompt must never read (sentinel 99):
         "goals_in_match": 99,
         "goal": 99,
         "goals_cats": 99,

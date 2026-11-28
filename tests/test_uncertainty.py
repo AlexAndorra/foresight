@@ -1,19 +1,9 @@
-"""Tests for foresight.uncertainty — Bayesian uncertainty on scores.
-
-Two orthogonal sources: a model-agnostic Bayesian bootstrap over the held-out
-matches (works for any forecaster, including the LLMs) and posterior propagation
-of a Bayesian forecaster's own draws (free, for the SFM).
-"""
+"""Tests for foresight.uncertainty: the Bayesian bootstrap over held-out matches."""
 
 import numpy as np
 import pytest
 
-from foresight.scoring import mean_log_loss
-from foresight.uncertainty import (
-    bayesian_bootstrap,
-    posterior_score,
-    score_difference_posterior,
-)
+from foresight.uncertainty import bayesian_bootstrap, score_difference_posterior
 
 
 def test_bayesian_bootstrap_centers_on_the_sample_mean():
@@ -38,18 +28,3 @@ def test_score_difference_posterior_recovers_gap_and_prob_a_beats_b():
     diff = score_difference_posterior(a, b, rng=rng, n_draws=4000)
     assert diff.mean() == pytest.approx((a - b).mean(), abs=0.05)
     assert np.mean(diff > 0) > 0.99  # P(A beats B) ~ 1
-
-
-def test_posterior_score_propagates_draws_through_a_metric():
-    # 3 posterior draws of probs over 2 matches -> 3 posterior values of the metric
-    prob_draws = np.array(
-        [
-            [[0.7, 0.3], [0.4, 0.6]],
-            [[0.6, 0.4], [0.5, 0.5]],
-            [[0.8, 0.2], [0.3, 0.7]],
-        ]
-    )
-    outcomes = np.array([0, 1])
-    post = posterior_score(prob_draws, outcomes, mean_log_loss)
-    assert post.shape == (3,)
-    assert post[0] == pytest.approx(mean_log_loss(prob_draws[0], outcomes))

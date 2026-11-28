@@ -1,7 +1,7 @@
-"""Tests for the shared LLM elicitation parser — defensive JSON -> length-4 simplex.
+"""Tests for the shared LLM output parser (JSON -> length-4 simplex).
 
 Zero-shot small models wrap JSON in prose/fences, leave it unnormalized, or refuse;
-the parser must survive all of that and return None when it genuinely can't parse.
+the parser must handle all of that and return None when it really can't parse.
 """
 
 import numpy as np

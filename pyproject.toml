@@ -1,18 +1,19 @@
 [project]
 name = "foresight"
 version = "0.1.0"
-description = "Model-agnostic forecast evaluation: proper scoring, calibration, and sharpness for probabilistic forecasters."
+description = "Code behind the blog series Learning RL as a Bayesian: GRPO and SFT fine-tuning of Gemma-3-4B to forecast football goals, against the Soccer Factor Model."
 readme = "README.md"
 authors = [
-    { name = "AlexAndorra", email = "andorra.alexandre@gmail.com" }
+    { name = "Alexandre Andorra", email = "andorra.alexandre@gmail.com" }
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "arviz>=1.1.0",
     "h5netcdf>=1.8.1",
     "h5py>=3.16.0",
     "matplotlib>=3.10.9",
     "numpy>=2.4.6",
-    "numpyro>=0.21.0",
+    "nutpie>=0.13.0",
     "pandas>=3.0.3",
     "pyarrow>=24.0.0",
     "pymc>=6.0.1",
@@ -20,9 +21,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The local Gemma forecaster runs on MLX, which is Apple-Silicon-only. Keeping it an
-# extra means the scoring / calibration / SFM core installs anywhere (Linux, CI).
-local-llm = ["mlx-lm>=0.31.3"]
+# Dataset prep and Hub I/O. The training stack is installed on Kaggle by the generated kernel,
+# and the eval pulls torch/transformers/peft with `uv run --with` (see scripts/eval_local.py).
+rl = ["datasets>=3.0.0"]
 
 [build-system]
 requires = ["uv_build>=0.9.18,<0.10.0"]
@@ -40,6 +41,4 @@ target-version = "py312"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Keep test output pristine: any warning becomes a failure. Add targeted
-# ignores here only when a third-party library (pymc, mlx, ...) forces one.
-filterwarnings = ["error"]
+filterwarnings = ["error"]  # any warning fails the tests

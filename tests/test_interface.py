@@ -1,11 +1,10 @@
-"""Tests for foresight.interface — the Forecaster contract, validated PredictionSet,
-and canonical parquet round-tripping (the only thing the evaluator consumes)."""
+"""Tests for foresight.interface: the validated PredictionSet and its parquet round trip."""
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from foresight.interface import Forecaster, PredictionSet
+from foresight.interface import PredictionSet
 
 
 def _toy_frame():
@@ -53,12 +52,4 @@ def test_prediction_set_parquet_round_trips(tmp_path):
     loaded = PredictionSet.from_parquet(path)
     np.testing.assert_allclose(loaded.probs, ps.probs)
     assert loaded.outcomes.tolist() == ps.outcomes.tolist()
-    assert loaded.ids["id_match"].tolist() == ["m1", "m1"]
-
-
-def test_forecaster_protocol_satisfied_by_a_predict_method():
-    class Dummy:
-        def predict(self, ctx):
-            return np.array([0.25, 0.25, 0.25, 0.25])
-
-    assert isinstance(Dummy(), Forecaster)  # runtime_checkable structural protocol
+    assert loaded.frame["id_match"].tolist() == ["m1", "m1"]

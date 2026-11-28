@@ -1,7 +1,7 @@
 """Base-rate forecaster: the train-split class frequencies, for every match.
 
-The dumb baseline — it ignores context entirely. A real forecaster has to beat
-"just predict how often each goal-count happens historically" to earn its keep.
+The dumb baseline: it ignores context entirely. A real forecaster has to beat
+"just predict how often each goal count happens historically" to earn its keep.
 """
 
 import numpy as np

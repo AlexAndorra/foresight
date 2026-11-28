@@ -2,8 +2,8 @@
 
 We ask the model for P(player scores 0 / 1 / 2 / 3+) as a JSON object and parse it
 into a length-4 simplex. Zero-shot small models wrap JSON in prose/code fences,
-leave it unnormalized, or refuse — so the parser is defensive and returns ``None``
-on failure; the caller tracks the fraction parseable.
+leave it unnormalized, or refuse, so the parser is lenient about format and returns
+``None`` on failure; the caller tracks the parseable fraction.
 """
 
 import json

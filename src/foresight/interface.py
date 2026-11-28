@@ -1,15 +1,12 @@
-"""The model-agnostic forecasting interface.
+"""The canonical predictions table: one row per player-match, validated by ``PredictionSet``.
 
-A *forecaster* is anything that maps a match context to a length-4 simplex over
-the player goal-count classes {0, 1, 2, 3+}. The evaluator never touches a model:
-it consumes only the canonical predictions table (one row per player-match),
-wrapped and validated by :class:`PredictionSet`.
+Every forecaster (base rate, SFM, each Gemma adapter) writes its held-out forecasts in this
+format, and ``scripts/run_report.py`` reads only these files.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
 
 import numpy as np
 import pandas as pd
@@ -20,23 +17,12 @@ ID_COLS = ["id_match", "name_player", "season", "kick_off"]
 SCHEMA_COLS = [*ID_COLS, "model_name", *PROB_COLS, "y"]
 
 
-@runtime_checkable
-class Forecaster(Protocol):
-    """Maps a match context to a length-4 simplex over {0, 1, 2, 3+}.
-
-    Structural: SFM, base-rate, a local open LLM, or an API model all satisfy it
-    just by having ``predict`` — and so will any forecaster added later.
-    """
-
-    def predict(self, ctx) -> np.ndarray: ...
-
-
 @dataclass
 class PredictionSet:
     """Validated wrapper over the canonical predictions table.
 
     One row per player-match with columns ``SCHEMA_COLS``. Validates on
-    construction that ``p0..p3plus`` form a simplex and ``y`` is in 0..3.
+    construction that each row's ``p0..p3plus`` sum to 1 and ``y`` is in 0..3.
     """
 
     frame: pd.DataFrame
@@ -59,10 +45,6 @@ class PredictionSet:
     @property
     def outcomes(self) -> np.ndarray:
         return self.frame["y"].to_numpy(dtype=int)
-
-    @property
-    def ids(self) -> pd.DataFrame:
-        return self.frame[ID_COLS]
 
     def to_parquet(self, path) -> None:
         self.frame.to_parquet(path, index=False)
